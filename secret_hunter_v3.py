@@ -40,7 +40,7 @@ import re, sys, os, json, math, time, base64, hashlib
 import argparse, threading, csv, random
 from pathlib import Path
 from datetime import datetime
-from collections import defaultdict
+from collections import defaultdict, Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import List, Dict, Set, Tuple, Optional, Any
 from urllib.parse import urljoin, urlparse
@@ -176,12 +176,16 @@ def is_false_positive(value: str, context: str = "", source_url: str = "") -> Tu
 # ╔══════════════════════════════════════════════════════════════════╗
 # ║                    ENTROPY + CHARSET HELPERS                     ║
 # ╚══════════════════════════════════════════════════════════════════╝
+_LOG2_TABLE = [0.0] + [i * math.log2(i) for i in range(1, 1000)]
+
 def shannon_entropy(s: str) -> float:
     if not s: return 0.0
-    freq = defaultdict(int)
-    for c in s: freq[c] += 1
     n = len(s)
-    return round(-sum((c/n)*math.log2(c/n) for c in freq.values()), 3)
+    freq = Counter(s).values()
+    log2 = math.log2
+    tbl = _LOG2_TABLE
+    sum_c_log_c = sum(tbl[c] if c < 1000 else c * log2(c) for c in freq)
+    return round(log2(n) - sum_c_log_c / n, 3)
 
 def find_high_entropy_strings(text: str, threshold: float = 3.5,
                                min_len: int = 20, max_len: int = 100):
