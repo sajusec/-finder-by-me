@@ -36,11 +36,11 @@
 ╚═══════════════════════════════════════════════════════════════╝
 """
 
-import re, sys, os, json, math, time, base64, hashlib
+import re, sys, os, json, math, time, base64, hashlib, functools
 import argparse, threading, csv, random
 from pathlib import Path
 from datetime import datetime
-from collections import defaultdict
+from collections import defaultdict, Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import List, Dict, Set, Tuple, Optional, Any
 from urllib.parse import urljoin, urlparse
@@ -176,12 +176,12 @@ def is_false_positive(value: str, context: str = "", source_url: str = "") -> Tu
 # ╔══════════════════════════════════════════════════════════════════╗
 # ║                    ENTROPY + CHARSET HELPERS                     ║
 # ╚══════════════════════════════════════════════════════════════════╝
+@functools.lru_cache(maxsize=8192)
 def shannon_entropy(s: str) -> float:
     if not s: return 0.0
-    freq = defaultdict(int)
-    for c in s: freq[c] += 1
     n = len(s)
-    return round(-sum((c/n)*math.log2(c/n) for c in freq.values()), 3)
+    counts = Counter(s).values()
+    return round(abs(math.log2(n) - sum(c * math.log2(c) for c in counts) / n), 3)
 
 def find_high_entropy_strings(text: str, threshold: float = 3.5,
                                min_len: int = 20, max_len: int = 100):
