@@ -38,9 +38,10 @@
 
 import re, sys, os, json, math, time, base64, hashlib
 import argparse, threading, csv, random
+from functools import lru_cache
 from pathlib import Path
 from datetime import datetime
-from collections import defaultdict
+from collections import defaultdict, Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import List, Dict, Set, Tuple, Optional, Any
 from urllib.parse import urljoin, urlparse
@@ -176,11 +177,11 @@ def is_false_positive(value: str, context: str = "", source_url: str = "") -> Tu
 # ╔══════════════════════════════════════════════════════════════════╗
 # ║                    ENTROPY + CHARSET HELPERS                     ║
 # ╚══════════════════════════════════════════════════════════════════╝
+@lru_cache(maxsize=8192)
 def shannon_entropy(s: str) -> float:
     if not s: return 0.0
-    freq = defaultdict(int)
-    for c in s: freq[c] += 1
     n = len(s)
+    freq = Counter(s)
     return round(-sum((c/n)*math.log2(c/n) for c in freq.values()), 3)
 
 def find_high_entropy_strings(text: str, threshold: float = 3.5,
@@ -265,7 +266,7 @@ PATTERNS: List[Tuple[str,str,str]] = [
     ("Groq API Key",                  r"gsk_[A-Za-z0-9]{52}",               "critical"),
     # ── Communication ────────────────────────────────────────────────
     ("Twilio Auth Token",             r"(?i)twilio.{0,30}?(auth.token|TWILIO_AUTH_TOKEN).{0,30}?['\"]([a-f0-9]{32})['\"]", "critical"),
-    ("Twilio Account SID",            r"AC[a-zA-Z0-9]{32}(?=.*twilio)",     "high"),
+    ("Twilio Account SID",            r"AC[a-zA-Z0-9]{32}(?=.{0,100}twilio)", "high"),
     ("Twilio API Key (new)",          r"SK[a-f0-9]{32}",                    "high"),
     ("SendGrid API Key",              r"SG\.[A-Za-z0-9_\-]{22}\.[A-Za-z0-9_\-]{43}", "critical"),
     ("Mailgun API Key",               r"key-[a-zA-Z0-9]{32}",               "high"),
@@ -328,7 +329,7 @@ PATTERNS: List[Tuple[str,str,str]] = [
     ("Clerk Publishable Key",         r"pk_live_[A-Za-z0-9]{40,}",          "low"),
     ("NextAuth Secret",               r"(?i)(NEXTAUTH_SECRET|nextauth.secret).{0,30}?['\"]([A-Za-z0-9_\-=+]{32,})['\"]", "critical"),
     # ── Crypto / Blockchain ──────────────────────────────────────────
-    ("Ethereum Private Key",          r"(?:0x)?[0-9a-fA-F]{64}(?=.*(?:private|eth|wallet|metamask))", "critical"),
+    ("Ethereum Private Key",          r"(?:0x)?[0-9a-fA-F]{64}(?=.{0,100}(?:private|eth|wallet|metamask))", "critical"),
     ("Infura API Key",                r"(?i)(INFURA_API_KEY|infura.api.key).{0,30}?['\"]([a-f0-9]{32})['\"]", "high"),
     ("Alchemy API Key",               r"(?i)(ALCHEMY_API_KEY|alchemy.api.key).{0,30}?['\"]([A-Za-z0-9_\-]{32,})['\"]", "high"),
     # ── Monitoring / Analytics ───────────────────────────────────────
@@ -571,9 +572,7 @@ def scan_text(text: str, source_url: str,
     findings = []
     seen: Set[str] = set()
 
-    all_patterns = list(COMPILED_PATTERNS)
-    if extra_patterns:
-        all_patterns += extra_patterns
+    all_patterns = COMPILED_PATTERNS + extra_patterns if extra_patterns else COMPILED_PATTERNS
 
     for name, pattern, severity in all_patterns:
         for m in pattern.finditer(text):
