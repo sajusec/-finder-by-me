@@ -36,7 +36,7 @@
 ╚═══════════════════════════════════════════════════════════════╝
 """
 
-import re, sys, os, json, math, time, base64, hashlib
+import re, sys, os, json, math, time, base64, hashlib, functools
 import argparse, threading, csv, random
 from pathlib import Path
 from datetime import datetime
@@ -176,6 +176,7 @@ def is_false_positive(value: str, context: str = "", source_url: str = "") -> Tu
 # ╔══════════════════════════════════════════════════════════════════╗
 # ║                    ENTROPY + CHARSET HELPERS                     ║
 # ╚══════════════════════════════════════════════════════════════════╝
+@functools.lru_cache(maxsize=4096)
 def shannon_entropy(s: str) -> float:
     if not s: return 0.0
     freq = defaultdict(int)
